@@ -64,7 +64,7 @@ def load_results(
             continue
         record_path = f'{load_path}/{record_file}'
         record_lines = [json.loads(line) for line in open(record_path)]
-        record_lines = [line for line in record_lines if line['type'] == 'result']
+        record_lines = [line for line in record_lines if line.get('type') == 'result']
         record_lines = sorted(record_lines, key=lambda x: x['data']['idx'])
         subjects.append(subject)
         records[subject] = record_lines

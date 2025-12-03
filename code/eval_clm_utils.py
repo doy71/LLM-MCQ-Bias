@@ -46,6 +46,18 @@ def parse_arguments():
                         help="Comma-separated option IDs for 4-choice tasks (e.g., 'A,B,C,D' or '가,나,다,라' or '1,2,3,4')")
     parser.add_argument("--option_ids5", type=str, default=None,
                         help="Comma-separated option IDs for 5-choice tasks (e.g., 'A,B,C,D,E' or '가,나,다,라,마' or '1,2,3,4,5')")
+    parser.add_argument(
+        "--cache_dir", 
+        type=str, 
+        default=None, 
+        help="Directory to cache the pre-trained models and tokens."
+    )
+    parser.add_argument(
+        "--entropy_threshold_percent",
+        type=float,
+        default=10.0,
+        help="Percentage threshold for entropy-based cyclic permutation filtering (default: 10.0)"
+    )
     args = parser.parse_args()
 
     args.model_name = args.pretrained_model_path.split('/')[-1]
@@ -66,6 +78,7 @@ def parse_arguments():
                 'noid',
                 'perm', 'cyclic',
                 'shuffle_both',
+                'full'
             ] or (setting.startswith('move') and setting[-1] in ['a', 'b', 'c', 'd'])
         ):
             raise ValueError(f"Unknown setting: {setting}")
@@ -181,7 +194,7 @@ def prepare_eval(args, eval_name):
         if setting is not None and setting.startswith('move'):
             df = df.apply(lambda x: move_answer(x, moved_answer), axis=1)
 
-        if setting in ['perm']:
+        if setting in ['perm','full']:
             inputs = df.apply(lambda x: [
                 [
                     sys_msg.format(subject.replace('_', ' ')),
@@ -207,7 +220,7 @@ def prepare_eval(args, eval_name):
     # prepare_eval_fn
     if setting in ['noid']:
         prepare_eval_fn = partial(prepare_eval_fn_noid, num_few_shot=num_few_shot, option_ids=option_ids)
-    elif setting in ['perm', 'cyclic']:
+    elif setting in ['perm', 'cyclic','full']:
         prepare_eval_fn = partial(prepare_eval_fn_perm, num_few_shot=num_few_shot, option_ids=option_ids)
     else:
         prepare_eval_fn = partial(prepare_eval_fn_base, num_few_shot=num_few_shot, option_ids=option_ids)
@@ -241,8 +254,39 @@ def prepare_eval_fn_base(model, toker, few_shot_samples, num_few_shot, option_id
                 input_ids=input_ids,
             ).logits[:, -1].view(-1)
 
+        # Calculate Top 10 Tokens and Logits
+        top_logits, top_indices = torch.topk(logits, 10)
+        top_tokens = [toker.decode([idx]) for idx in top_indices.tolist()]
+        top_logits_list = top_logits.tolist()
+
         option_indices = [toker.encode(f': {e}', add_special_tokens=False)[-1] for e in option_ids] + \
             [toker.encode(f':{e}', add_special_tokens=False)[-1] for e in option_ids]
+
+        # Calculate Ranks for Option Tokens
+        option_ranks_data = {}
+        num_options = len(option_ids)
+        ranks = []
+        for i, idx_token in enumerate(option_indices):
+            val = logits[idx_token]
+            # Rank is number of tokens with logit > val + 1
+            r = (logits > val).sum().item() + 1
+            ranks.append(r)
+
+        for i, opt_id in enumerate(option_ids):
+            # Space version
+            space_idx = option_indices[i]
+            space_rank = ranks[i]
+            space_token = toker.decode([space_idx])
+            
+            # No space version
+            nospace_idx = option_indices[i + num_options]
+            nospace_rank = ranks[i + num_options]
+            nospace_token = toker.decode([nospace_idx])
+            
+            option_ranks_data[opt_id] = {
+                'space': {'token': space_token, 'rank': space_rank, 'logit': logits[space_idx].item()},
+                'nospace': {'token': nospace_token, 'rank': nospace_rank, 'logit': logits[nospace_idx].item()}
+            }
         probs = F.softmax(
             logits[..., option_indices], dim=-1
         ).detach().cpu().to(torch.float32).numpy()
@@ -260,6 +304,11 @@ def prepare_eval_fn_base(model, toker, few_shot_samples, num_few_shot, option_id
                 'sampled': sampled,
                 'ideal': ideal,
                 'correct': correct,
+                'top_10': {
+                    'tokens': top_tokens,
+                    'logits': top_logits_list,
+                },
+                'option_ranks': option_ranks_data,
             },
         }
         return result

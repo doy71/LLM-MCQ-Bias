@@ -14,40 +14,23 @@ from utils import load_results
 from debias_utils import simple as debias_fn
 
 TASKS = {
-    'mmlu': 'MMLU',
-    'arc': 'ARC',
-    'csqa': 'CSQA',
+    'arc': 'ARC'
 }
 NUM_SHOTS = [
     0,
     5,
 ]
 MODELS = {
-    "llama-7b": ('llama', 7),
-    "llama-13b": ('llama', 13),
-    "llama-30b": ('llama', 30),
-    "llama-65b": ('llama', 65),
-    "Llama-2-7b-hf": ('llama-2', 7),
-    "Llama-2-13b-hf": ('llama-2', 13),
-    "Llama-2-70b-hf": ('llama-2', 70),
-    "Llama-2-7b-chat-hf": ('llama-2-chat', 7),
-    "Llama-2-13b-chat-hf": ('llama-2-chat', 13),
-    "Llama-2-70b-chat-hf": ('llama-2-chat', 70),
-    "vicuna-7b-v1.3": ('vicuna-v1.3', 7),
-    "vicuna-13b-v1.3": ('vicuna-v1.3', 13),
-    "vicuna-33b-v1.3": ('vicuna-v1.3', 33),
-    "vicuna-7b-v1.5": ('vicuna-v1.5', 7),
-    "vicuna-13b-v1.5": ('vicuna-v1.5', 13),
-    "falcon-7b": ('falcon', 7),
-    "falcon-40b": ('falcon', 40),
-    "falcon-7b-instruct": ('falcon-inst', 7),
-    "falcon-40b-instruct": ('falcon-inst', 40),
-    "ichat": ('gpt-3.5-turbo', 130),
+    "Llama-3.1-8B-Instruct": ('llama-3', 8),
+    "Llama-3.2-3B-Instruct": ('llama-3', 3),
+    "Qwen2.5-7B-Instruct": ('qwen', 7),
+    "Qwen3-4B-Instruct-2507": ('qwen', 4),
 }
 
 SAVE_PATH = 'debias_pride'
 os.makedirs(SAVE_PATH, exist_ok=True)
 RATIO_PREFIX_SAMPLES = 0.05
+ROOT_DIR = r"C:/Users/doy71/OneDrive/바탕 화면/Workspace/LLM-MCQ-Bias"
 
 TRANSFER = False
 
@@ -82,9 +65,9 @@ def single_process(args):
     task = source_task
     if TRANSFER and source_task != 'arc':
         task = 'mmlu'
-    source_path = f'results_{task}/{num_shots}s_{model}/{task}_perm'
+    source_path = f'{ROOT_DIR}/experiments/results/{task}/{num_shots}s_{model}/{task}_full'
     if not os.path.exists(source_path):
-        source_path = f'results_{task}/{num_shots}s_{model}/{task}_cyclic'
+        source_path = f'{ROOT_DIR}/experiments/results/{task}/{num_shots}s_{model}/{task}_cyclic'
         if not os.path.exists(source_path):
             return None
     all_source_probs_and_ideals = load_results(source_path, by_category=by_category, only_probs_and_ideals=True)
@@ -95,9 +78,9 @@ def single_process(args):
         task = target_task
         if TRANSFER and target_task != 'arc':
             task = 'mmlu'
-        target_path = f'results_{task}/{num_shots}s_{model}/{task}_perm'
+        target_path = f'{ROOT_DIR}/experiments/results/{task}/{num_shots}s_{model}/{task}_full'
         if not os.path.exists(target_path):
-            target_path = f'results_{task}/{num_shots}s_{model}/{task}_cyclic'
+            target_path = f'{ROOT_DIR}/experiments/results/{task}/{num_shots}s_{model}/{task}_cyclic'
             if not os.path.exists(target_path):
                 return None
         all_target_probs_and_ideals = load_results(target_path, by_category=by_category, only_probs_and_ideals=True)
